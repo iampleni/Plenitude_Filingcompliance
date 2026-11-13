@@ -11,6 +11,8 @@ import dashboardRoutes from './routes/dashboard.js';
 import serviceRequestRoutes from './routes/serviceRequests.js';
 import adminRoutes from './routes/admin.js';
 import profileRoutes from './routes/profile.js';
+import individualTaxRoutes from './routes/individualTax.js';
+import taxAgentRoutes from './routes/taxAgent.js';
 
 const app = express();
 
@@ -45,6 +47,8 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/service-requests', serviceRequestRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/individual-tax/returns', individualTaxRoutes);
+app.use('/api/tax-agent/returns', taxAgentRoutes);
 app.use('/api/admin', adminRoutes);
 
 // 404

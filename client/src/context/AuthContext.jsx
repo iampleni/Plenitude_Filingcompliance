@@ -40,11 +40,13 @@ export function AuthProvider({ children }) {
     return user;
   }, []);
 
-  const register = useCallback(async (payload) => {
-    const { token, user } = await api('/auth/register', {
-      method: 'POST',
-      body: payload,
-      auth: false,
+  const requestRegistrationOtp = useCallback(async (payload) => {
+    return api('/auth/register', { method: 'POST', body: payload, auth: false });
+  }, []);
+
+  const verifyRegistrationOtp = useCallback(async (email, otp) => {
+    const { token, user } = await api('/auth/verify-registration-otp', {
+      method: 'POST', body: { email, otp }, auth: false,
     });
     setToken(token);
     setUser(user);
@@ -60,7 +62,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, isAdmin }}
+      value={{ user, loading, login, requestRegistrationOtp, verifyRegistrationOtp, logout, isAdmin }}
     >
       {children}
     </AuthContext.Provider>

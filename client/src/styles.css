@@ -282,3 +282,9 @@ input:focus, select:focus, textarea:focus {
   .admin-side a.active { border-left: none; border-bottom-color: var(--amber); }
   .hero h1 { font-size: 1.8rem; }
 }
+
+/* Password recovery feedback */
+.alert-success { background: #eaf7ef; color: #176b39; border: 1px solid #bce4ca; padding: 10px 12px; border-radius: 8px; margin: 12px 0; }
+
+.link-button { border: 0; padding: 0; background: transparent; color: var(--primary, #2457a7); text-decoration: underline; cursor: pointer; font: inherit; }
+.link-button:disabled { opacity: .55; cursor: not-allowed; }

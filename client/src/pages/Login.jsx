@@ -54,6 +54,10 @@ export default function Login() {
                 required
               />
             </div>
+            <div className="flex-between mb-2">
+              <span />
+              <Link className="small" to="/forgot-password">Forgot password?</Link>
+            </div>
             <button className="btn btn-block" disabled={busy}>
               {busy ? 'Logging in…' : 'Log in'}
             </button>

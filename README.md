@@ -252,3 +252,55 @@ API directly and set `CLIENT_ORIGIN` on the API for CORS.
 - Set `CLIENT_ORIGIN` to your real frontend origin so CORS is not wide open.
 - This is a starter/reference implementation — add rate limiting, HTTPS,
   input validation hardening, and audit logging before going live.
+
+## Password recovery (added)
+
+Password recovery is implemented with these public routes:
+
+- `POST /api/auth/forgot-password` — accepts `{ "email": "..." }` and sends a single-use reset link when the account exists. The response is deliberately identical for known and unknown email addresses.
+- `POST /api/auth/reset-password` — accepts `{ "token": "...", "password": "..." }`, validates the 15-minute token, hashes the new password with bcrypt, and invalidates outstanding reset links for that user.
+
+Frontend routes: `/forgot-password` and `/reset-password/:token`. The login page now links to the recovery page.
+
+### Database migration
+
+Run the existing schema migration from the server directory after deploying the updated code:
+
+```bash
+npm run migrate
+```
+
+This creates the `password_resets` table and indexes without changing existing user records.
+
+### Email configuration
+
+Set `FRONTEND_URL` to the public frontend origin (for example, `https://your-frontend.example.com`). Configure the existing SMTP settings in `server/.env` / the backend hosting environment:
+
+```env
+FRONTEND_URL=https://your-frontend.example.com
+SMTP_HOST=smtp.your-provider.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-smtp-username
+SMTP_PASS=your-smtp-password
+SMTP_FROM=Plenitude Filingcompliance <no-reply@your-domain.com>
+```
+
+Use the SMTP credentials supplied by your email provider; do not commit real credentials. In local development without SMTP, the reset URL is printed to the backend console for testing only. Production must use working SMTP and HTTPS. Password-reset emails are not written to `email_log`, so the raw reset token is not persisted there.
+
+The included request throttle is process-local (five requests per IP/email key per 15 minutes). For multi-instance production deployments, replace it with a shared Redis-backed rate limiter.
+
+## Email OTP verification for new registrations
+
+New customer registration is a two-step flow. `POST /api/auth/register` validates the submitted details and sends a six-digit OTP; it does **not** create a `users` row. `POST /api/auth/verify-registration-otp` accepts `{ "email": "...", "otp": "123456" }`, creates the account only after successful verification, and returns the normal JWT/user response used by the frontend.
+
+The migration in `server/src/schema.sql` creates `pending_registrations`. Apply it with:
+
+```bash
+cd server
+npm run migrate
+```
+
+Configure SMTP in the backend environment (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) before production use. Without SMTP, the existing mailer prints the OTP email to the backend console for local testing. The OTP itself is hashed in PostgreSQL and the OTP email body is redacted from `email_log`.
+
+OTP validity is 10 minutes, with at most five incorrect codes. The frontend enables resend after 60 seconds. The in-memory request throttles are suitable for a single-process deployment; for multiple backend instances, use a shared Redis/database-backed rate limiter. Always use HTTPS in production.
