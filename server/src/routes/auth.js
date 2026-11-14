@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query, withTransaction } from '../db.js';
 import crypto from 'node:crypto';
-import { sendPasswordResetEmail } from '../mailer.js';
+import { sendMail,sendPasswordResetEmail } from '../mailer.js';
 import { signToken, asyncHandler, authRequired } from '../utils.js';
 
 const router = Router();
