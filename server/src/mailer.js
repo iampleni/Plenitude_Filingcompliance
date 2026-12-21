@@ -26,7 +26,10 @@ export const emailMode = smtpConfigured ? 'smtp' : 'console';
  * server console and logged with status 'logged' — so the whole notification
  * flow is exercisable in local development without a mail provider.
  */
-export async function sendMail({ to, subject, text, html, userId = null, logBody = true }) {
+export async function sendMail({ to, subject, text, html, userId = null }) {
+  // Accounts created via mobile OTP have no email address — skip quietly.
+  if (!to) return { status: 'skipped', error: 'no recipient email' };
+
   let status = 'logged';
   let error = null;
 
@@ -48,7 +51,7 @@ export async function sendMail({ to, subject, text, html, userId = null, logBody
     await query(
       `INSERT INTO email_log (user_id, to_email, subject, body, status, error)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [userId, to, subject, logBody ? text : '[message body redacted]', status, error]
+      [userId, to, subject, text, status, error]
     );
   } catch (e) {
     console.error('Failed to write email_log:', e.message);
@@ -101,20 +104,19 @@ export function orderPaidEmail({ user, order, filings }) {
   return { to: user.email, subject, text, userId: user.id };
 }
 
-
-/** Password-reset email. Reset tokens are deliberately not written to email_log. */
-export async function sendPasswordResetEmail({ to, name, resetUrl }) {
-  const subject = 'Reset your Plenitude Filingcompliance password';
-  const text = `Hello ${name || 'there'},\n\nUse this secure link to reset your password. It expires in 15 minutes and can be used only once:\n${resetUrl}\n\nIf you did not request this, you can ignore this email.\n\nPlenitude Filingcompliance`;
-  const html = `<p>Hello ${String(name || 'there').replace(/[&<>"']/g, '')},</p><p>We received a request to reset your Plenitude Filingcompliance password.</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires in 15 minutes and can be used only once. If you did not request this, ignore this email.</p>`;
-  if (!smtpConfigured) {
-    console.log(`\n[email:password-reset:development-only]\nTo: ${to}\nReset URL: ${resetUrl}\nExpires: 15 minutes\n`);
-    return { status: 'logged' };
-  }
-  try {
-    await transport.sendMail({ from: FROM, to, subject, text, html });
-    return { status: 'sent' };
-  } catch (error) {
-    return { status: 'failed', error: error.message };
-  }
+/** Password reset link. */
+export function passwordResetEmail({ user, link }) {
+  const subject = 'Reset your TaxDesk password';
+  const text =
+    `Hi ${user.name},\n\n` +
+    `We received a request to reset your TaxDesk password.\n\n` +
+    `Choose a new password here (valid for 1 hour):\n${link}\n\n` +
+    `If you didn't request this, you can safely ignore this email — your password won't change.\n\n` +
+    `— TaxDesk`;
+  const html =
+    `<p>Hi ${user.name},</p>` +
+    `<p>We received a request to reset your TaxDesk password.</p>` +
+    `<p><a href="${link}">Choose a new password</a> (valid for 1 hour).</p>` +
+    `<p>If you didn't request this, you can safely ignore this email.</p>`;
+  return { to: user.email, subject, text, html, userId: user.id };
 }

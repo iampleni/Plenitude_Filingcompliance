@@ -11,8 +11,9 @@ import dashboardRoutes from './routes/dashboard.js';
 import serviceRequestRoutes from './routes/serviceRequests.js';
 import adminRoutes from './routes/admin.js';
 import profileRoutes from './routes/profile.js';
-import individualTaxRoutes from './routes/individualTax.js';
-import taxAgentRoutes from './routes/taxAgent.js';
+import oauthRoutes from './routes/oauth.js';
+import otpRoutes from './routes/otp.js';
+import taxRoutes from './routes/tax.js';
 
 const app = express();
 
@@ -40,6 +41,9 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/auth/oauth', oauthRoutes);
+app.use('/api/auth/otp', otpRoutes);
+app.use('/api/tax', taxRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/orders', orderRoutes);
@@ -47,8 +51,6 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/service-requests', serviceRequestRoutes);
 app.use('/api/profile', profileRoutes);
-app.use('/api/individual-tax/returns', individualTaxRoutes);
-app.use('/api/tax-agent/returns', taxAgentRoutes);
 app.use('/api/admin', adminRoutes);
 
 // 404

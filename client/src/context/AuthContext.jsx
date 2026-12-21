@@ -40,17 +40,21 @@ export function AuthProvider({ children }) {
     return user;
   }, []);
 
-  const requestRegistrationOtp = useCallback(async (payload) => {
-    return api('/auth/register', { method: 'POST', body: payload, auth: false });
-  }, []);
-
-  const verifyRegistrationOtp = useCallback(async (email, otp) => {
-    const { token, user } = await api('/auth/verify-registration-otp', {
-      method: 'POST', body: { email, otp }, auth: false,
+  const register = useCallback(async (payload) => {
+    const { token, user } = await api('/auth/register', {
+      method: 'POST',
+      body: payload,
+      auth: false,
     });
     setToken(token);
     setUser(user);
     return user;
+  }, []);
+
+  // Used by social login and mobile OTP, which return a token directly.
+  const loginWithToken = useCallback((token, userData) => {
+    setToken(token);
+    setUser(userData);
   }, []);
 
   const logout = useCallback(() => {
@@ -62,7 +66,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, requestRegistrationOtp, verifyRegistrationOtp, logout, isAdmin }}
+      value={{ user, loading, login, register, loginWithToken, logout, isAdmin }}
     >
       {children}
     </AuthContext.Provider>

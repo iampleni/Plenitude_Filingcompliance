@@ -30,8 +30,7 @@ export default function Navbar() {
                   <NavLink to="/dashboard">Dashboard</NavLink>
                   <NavLink to="/orders">Orders</NavLink>
                   <NavLink to="/filings">Filings</NavLink>
-                  <NavLink to="/individual-tax">Income Tax</NavLink>
-                  <NavLink to="/ai-tax-agent">AI Tax Agent</NavLink>
+                  <NavLink to="/tax-calculator">Tax calculator</NavLink>
                   <NavLink to="/profile">Profile</NavLink>
                 </>
               )}

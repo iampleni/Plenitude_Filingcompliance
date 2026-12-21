@@ -24,6 +24,10 @@ dashboard.
 8. **Client profiles** — statutory details (entity type, PAN, GSTIN, address, DOB) stored per client and pre-filled for filings.
 9. **Document uploads** — attach PDFs/images/office files to any filing; unlocked once that service's order is paid.
 10. **Email notifications** — the client is emailed automatically when a filing's status changes, and on payment confirmation.
+11. **Social login** — sign in with Google or Facebook; accounts are linked by email.
+12. **Password reset** — emailed single-use link, valid for one hour.
+13. **Mobile OTP login** — 6-digit code by SMS, with a console fallback for development.
+14. **Tax engine** — computes income tax for AY 2023-24 to 2026-27, comparing old and new regimes with slab-wise working.
 
 ---
 
@@ -141,6 +145,13 @@ Vite proxies `/api` to the backend, so just open http://localhost:5173.
 | `SMTP_FROM` | From address for notifications | `TaxDesk <no-reply@taxdesk.local>` |
 | `UPLOAD_DIR` | Directory where uploaded documents are stored | `uploads` |
 | `MAX_UPLOAD_MB` | Max size per uploaded document | `10` |
+| `CLIENT_URL` | Frontend origin, used to build password-reset links | `http://localhost:5173` |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID (enables Google login) | — |
+| `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | Facebook app credentials (enables Facebook login) | — |
+| `SMS_PROVIDER` | `console`, `twilio` or `webhook` | `console` |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM` | Twilio SMS credentials | — |
+| `SMS_WEBHOOK_URL` | Endpoint for the `webhook` SMS provider | — |
+| `OTP_DEBUG` | Return the OTP in the API response (development only) | `false` |
 
 If Razorpay keys are **not** set, the payment endpoint runs in **mock mode**:
 it returns a fake order and the verify endpoint accepts a `mock` signature so
@@ -162,6 +173,18 @@ All authenticated routes expect `Authorization: Bearer <token>`.
 | --- | --- | --- |
 | `POST` | `/api/auth/register` | Create an account |
 | `POST` | `/api/auth/login` | Log in, returns JWT |
+| `GET` | `/api/auth/oauth/config` | Which social providers are enabled |
+| `POST` | `/api/auth/oauth/google` | Sign in with a Google ID token |
+| `POST` | `/api/auth/oauth/facebook` | Sign in with a Facebook access token |
+| `POST` | `/api/auth/forgot-password` | Email a password reset link |
+| `POST` | `/api/auth/reset-password` | Set a new password using a token |
+| `POST` | `/api/auth/otp/request` | Send a login code to a mobile number |
+| `POST` | `/api/auth/otp/verify` | Verify the code, returns a JWT |
+| `GET` | `/api/tax/years` | Supported assessment years |
+| `POST` | `/api/tax/compute` | Compute tax under both regimes |
+| `POST` | `/api/tax/computations` | Compute and save to history |
+| `GET` | `/api/tax/computations` | My saved computations |
+| `DELETE` | `/api/tax/computations/:id` | Delete a saved computation |
 | `GET` | `/api/auth/me` | Current user |
 | `GET` | `/api/products` | List services (`?category=&search=`) |
 | `GET` | `/api/products/:id` | Service detail |
@@ -194,6 +217,82 @@ All authenticated routes expect `Authorization: Bearer <token>`.
 | `POST` | `/api/admin/products` | Admin: add a service |
 | `PATCH` | `/api/admin/products/:id` | Admin: edit a service |
 | `DELETE` | `/api/admin/products/:id` | Admin: retire a service |
+
+---
+
+## Social login, password reset & mobile OTP
+
+All three work out of the box in development using console fallbacks, and switch
+to real providers once you add credentials. Nothing appears on the login page
+until the matching server variable is set.
+
+### Password reset
+
+- `POST /api/auth/forgot-password { email }` creates a single-use token (valid
+  for 1 hour, stored only as a SHA-256 hash) and emails
+  `${CLIENT_URL}/reset-password?token=…`.
+- `POST /api/auth/reset-password { token, password }` sets the new password and
+  invalidates any other outstanding tokens.
+- Without SMTP configured the email is printed to the server log (and recorded in
+  `email_log`), so you can copy the link while testing.
+- Set `CLIENT_URL` to your frontend origin so the links point at the right site.
+
+### Google login
+
+1. Google Cloud Console → **APIs & Services → Credentials → Create credentials →
+   OAuth client ID → Web application**.
+2. Add your frontend URL under **Authorised JavaScript origins** (both your
+   production URL and `http://localhost:5173`).
+3. Put the **Client ID** in `GOOGLE_CLIENT_ID` on the server.
+4. The Google button appears automatically on the login page.
+
+### Facebook login
+
+1. developers.facebook.com → **Create app** → add the **Facebook Login** product.
+2. Under Facebook Login → Settings, add your frontend URL as a valid OAuth
+   redirect URI.
+3. Put the **App ID** and **App Secret** in `FACEBOOK_APP_ID` /
+   `FACEBOOK_APP_SECRET`.
+
+### Mobile OTP
+
+- `POST /api/auth/otp/request { phone }` sends a 6-digit code (5-minute TTL, at
+  most 5 codes per number per 10 minutes, 5 verification attempts).
+- `POST /api/auth/otp/verify { phone, code }` returns a JWT and creates a
+  phone-only account on first use.
+- **SMS delivery:** `SMS_PROVIDER=console` (default) prints the code to the server
+  log. Set `twilio` with `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` /
+  `TWILIO_FROM`, or `webhook` with `SMS_WEBHOOK_URL`.
+- `OTP_DEBUG=true` also returns the code in the API response — **development only**.
+
+Accounts created via social login or OTP have no password. They sign in with the
+same provider, or can set a password through "Forgot password".
+
+---
+
+## Tax engine
+
+`server/src/tax/rules.js` holds the slab rates for each assessment year and
+regime; `server/src/tax/engine.js` does the arithmetic. To support a new
+assessment year, add an entry to `RULES` — nothing else needs to change.
+
+Supported: **AY 2023-24, 2024-25, 2025-26, 2026-27**, individual taxpayers.
+
+Every computation returns both regimes with a full breakdown — gross income,
+standard deduction, Chapter VI-A deductions, taxable income, slab tax, 87A
+rebate, surcharge (with marginal relief), and 4% cess — plus a recommendation of
+the cheaper regime and the resulting balance payable or refund.
+
+**Covered:** salary, house property, business/professional income, other
+sources, short-term capital gains at slab rates; standard deduction;
+80C/80D/80TTA/80G; rebate u/s 87A; surcharge incl. marginal relief; health &
+education cess; old-regime age-based basic exemption.
+
+**Not covered:** long-term capital gains special rates, presumptive taxation
+(44AD/44ADA), AMT, carried-forward losses, HRA/exemption computation. It is an
+estimator, not a filing-grade computation — the UI states this, and it should
+stay that way unless every rule is verified against the Finance Act for that
+year.
 
 ---
 
@@ -252,55 +351,3 @@ API directly and set `CLIENT_ORIGIN` on the API for CORS.
 - Set `CLIENT_ORIGIN` to your real frontend origin so CORS is not wide open.
 - This is a starter/reference implementation — add rate limiting, HTTPS,
   input validation hardening, and audit logging before going live.
-
-## Password recovery (added)
-
-Password recovery is implemented with these public routes:
-
-- `POST /api/auth/forgot-password` — accepts `{ "email": "..." }` and sends a single-use reset link when the account exists. The response is deliberately identical for known and unknown email addresses.
-- `POST /api/auth/reset-password` — accepts `{ "token": "...", "password": "..." }`, validates the 15-minute token, hashes the new password with bcrypt, and invalidates outstanding reset links for that user.
-
-Frontend routes: `/forgot-password` and `/reset-password/:token`. The login page now links to the recovery page.
-
-### Database migration
-
-Run the existing schema migration from the server directory after deploying the updated code:
-
-```bash
-npm run migrate
-```
-
-This creates the `password_resets` table and indexes without changing existing user records.
-
-### Email configuration
-
-Set `FRONTEND_URL` to the public frontend origin (for example, `https://your-frontend.example.com`). Configure the existing SMTP settings in `server/.env` / the backend hosting environment:
-
-```env
-FRONTEND_URL=https://your-frontend.example.com
-SMTP_HOST=smtp.your-provider.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=your-smtp-username
-SMTP_PASS=your-smtp-password
-SMTP_FROM=Plenitude Filingcompliance <no-reply@your-domain.com>
-```
-
-Use the SMTP credentials supplied by your email provider; do not commit real credentials. In local development without SMTP, the reset URL is printed to the backend console for testing only. Production must use working SMTP and HTTPS. Password-reset emails are not written to `email_log`, so the raw reset token is not persisted there.
-
-The included request throttle is process-local (five requests per IP/email key per 15 minutes). For multi-instance production deployments, replace it with a shared Redis-backed rate limiter.
-
-## Email OTP verification for new registrations
-
-New customer registration is a two-step flow. `POST /api/auth/register` validates the submitted details and sends a six-digit OTP; it does **not** create a `users` row. `POST /api/auth/verify-registration-otp` accepts `{ "email": "...", "otp": "123456" }`, creates the account only after successful verification, and returns the normal JWT/user response used by the frontend.
-
-The migration in `server/src/schema.sql` creates `pending_registrations`. Apply it with:
-
-```bash
-cd server
-npm run migrate
-```
-
-Configure SMTP in the backend environment (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) before production use. Without SMTP, the existing mailer prints the OTP email to the backend console for local testing. The OTP itself is hashed in PostgreSQL and the OTP email body is redacted from `email_log`.
-
-OTP validity is 10 minutes, with at most five incorrect codes. The frontend enables resend after 60 seconds. The in-memory request throttles are suitable for a single-process deployment; for multiple backend instances, use a shared Redis/database-backed rate limiter. Always use HTTPS in production.
